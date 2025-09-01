@@ -1,101 +1,264 @@
 
-# Spot Exposure Hedging Bot
+# 🤖 Crypto Hedging Bot
 
-A sophisticated, automated risk management system designed to monitor and hedge the directional risk of cryptocurrency spot positions using perpetual futures and options. The entire system is controlled through an interactive Telegram bot interface.
+A sophisticated automated hedging bot for cryptocurrency markets with real-time risk management, multi-exchange support, and advanced analytics.
 
-This project implements advanced financial engineering concepts, including real-time risk analytics (Greeks, VaR), dynamic hedging strategies, smart execution logic simulation, and machine learning-based forecasting, to provide a professional-grade risk management tool.
+## 🎯 Features
 
-##  Key Features
+### 🔄 **Automated Hedging**
+- **Real-time Delta Hedging** - Automatically hedges spot positions with perpetual futures
+- **Options Hedging** - Advanced options strategies (Iron Condor, Straddle, etc.)
+- **Smart Order Routing** - Finds best execution across multiple exchanges
+- **Risk Limits** - Configurable position size and loss limits
 
-*   **Automated & Manual Hedging:** Set up delta-neutral hedging strategies for spot positions using perpetual futures or options. Choose between fully automated execution or manual confirmation for every trade.
-*   **Comprehensive Risk Analytics:** Access on-demand portfolio risk reports, including full Greek exposures (Delta, Gamma, Vega, Theta), Value at Risk (VaR), and stress testing scenarios.
-*   **Advanced Options Strategies:** Interactively build multi-leg options strategies like Protective Puts, Covered Calls, Collars, and Iron Condors through a guided conversation.
-*   **Machine Learning Integration:**
-    *   **Volatility Forecasting:** A GARCH model provides predictive insights into future volatility, allowing for more intelligent options pricing.
-    *   **Optimal Hedge Timing:** A classification model analyzes market momentum to decide the best moment to execute a hedge, potentially improving entry prices.
-*   **Full Telegram Control:** Every feature, from initial setup to advanced analytics, is controlled through a seamless and interactive Telegram bot interface using commands and inline buttons.
-*   **Robust Backtesting Framework:** A complete, event-driven backtester to validate hedging strategies on historical data before deployment.
-*   **Compliance & Reporting:** Export your full configuration and trade history to CSV files for record-keeping and compliance.
+### 📊 **Risk Management**
+- **Dynamic Beta Calculation** - Real-time hedge ratio optimization
+- **Portfolio Greeks** - Delta, Gamma, Vega, Theta monitoring
+- **VaR Analysis** - Value at Risk calculations with historical simulation
+- **Stress Testing** - Scenario-based portfolio impact analysis
+- **ML-Powered Volatility** - GARCH model for volatility forecasting
 
-##  Getting Started
+### 🏢 **Multi-Exchange Support**
+- **Bybit** - Spot and perpetual futures trading
+- **Deribit** - Options trading with advanced strategies
+- **OKX** - Smart order routing and liquidity aggregation
 
-Follow these steps to set up and run your own instance of the hedging bot.
+### 📈 **Analytics & Reporting**
+- **Real-time Portfolio Tracking** - Live P&L and risk metrics
+- **Hedge History** - Complete audit trail of all trades
+- **Performance Analytics** - Sharpe ratio, drawdown analysis
+- **Export Capabilities** - PDF reports and data export
 
-### 1. Prerequisites
+### 🔒 **Safety Features**
+- **Pre-trade Risk Checks** - Position size and loss limit validation
+- **Rate Limiting** - Exchange API protection
+- **Error Handling** - Comprehensive error recovery
+- **Paper Trading** - Test strategies without real money
 
-*   Python 3.11.9 (recommended)
-*   A Telegram account.
+## 🚀 Quick Setup
 
-### 2. Installation
+### 1. **Install Dependencies**
+```bash
+pip install -r requirements.txt
+```
 
-1.  **Create a Virtual Environment:**
-    ```bash
-    python -m venv venv
-    source venv/bin/activate  # On Windows, use `venv\Scripts\activate`
-    ```
+### 2. **Configure Environment**
+```bash
+cp env_example.txt .env
+# Edit .env with your API keys and settings
+```
 
-2.  **Install Dependencies:**
-    ```bash
-    pip install -r requirements.txt
-    ```
+### 3. **Get Exchange API Keys**
 
-### 3. Configuration
+#### **Bybit** (Required for spot/perpetual)
+1. Go to [Bybit](https://www.bybit.com/)
+2. Create account and enable API access
+3. Generate API key with trading permissions
+4. Add to `.env`:
+   ```env
+   BYBIT_API_KEY=your_api_key
+   BYBIT_SECRET=your_secret
+   BYBIT_TESTNET=true  # Start with testnet
+   ```
 
-1.  **Create a Telegram Bot:**
-    *   Open Telegram and start a chat with `@BotFather`.
-    *   Send `/newbot` and follow the instructions to create a new bot.
-    *   BotFather will give you a **HTTP API Token**. Copy it.
+#### **Deribit** (Required for options)
+1. Go to [Deribit](https://www.deribit.com/)
+2. Create account and verify identity
+3. Generate API key with trading permissions
+4. Add to `.env`:
+   ```env
+   DERIBIT_API_KEY=your_api_key
+   DERIBIT_SECRET=your_secret
+   DERIBIT_TESTNET=true
+   ```
 
-2.  **Set Up Environment Variables:**
-    *   In the project's root directory, create a file named `.env`.
-    *   Add your Telegram token to this file:
-      ```env
-      TELEGRAM_TOKEN="YOUR_TELEGRAM_BOT_TOKEN_HERE"
-      ```
+#### **OKX** (Optional for smart routing)
+1. Go to [OKX](https://www.okx.com/)
+2. Create account and enable API access
+3. Generate API key with trading permissions
+4. Add to `.env`:
+   ```env
+   OKX_API_KEY=your_api_key
+   OKX_SECRET=your_secret
+   OKX_PASSPHRASE=your_passphrase
+   OKX_TESTNET=true
+   ```
 
-### 4. Data & Model Preparation
+### 4. **Setup Telegram Bot**
+1. Message [@BotFather](https://t.me/botfather) on Telegram
+2. Create new bot with `/newbot`
+3. Get your bot token
+4. Add to `.env`:
+   ```env
+   TELEGRAM_TOKEN=your_bot_token
+   ```
 
-Before running the bot for the first time, you need to download historical data and train the machine learning models.
+### 5. **Run the Bot**
+```bash
+python main.py
+```
 
-1.  **Navigate to the scripts directory:**
-    ```bash
-    cd scripts
-    ```
+## 📱 Available Commands
 
-2.  **Download Historical Data:** This script fetches daily and hourly data for BTC/USDT.
-    ```bash
-    python download_data.py
-    ```
+### **Core Commands**
+- `/start` - Initialize bot and show welcome message
+- `/help` - Show all available commands
+- `/monitor <asset>` - Start monitoring an asset (e.g., `/monitor BTC`)
+- `/stop_monitoring` - Stop all monitoring
 
-3.  **Train the Volatility Model:**
-    ```bash
-    python train_volatility_model.py
-    ```
-    *(This will run an out-of-sample evaluation and display a chart. Close the chart to allow the script to finish and save the model.)*
+### **Hedging Commands**
+- `/hedge_now` - Manually trigger immediate hedge
+- `/hedge_options` - Interactive options hedging
+- `/auto_hedge` - Enable/disable automatic hedging
+- `/hedge_status` - Show current hedging status
 
-### 5. Running the Bot
+### **Risk Management**
+- `/portfolio_risk` - Show portfolio risk metrics
+- `/stress_test` - Run stress test scenarios
+- `/adjust_threshold` - Adjust delta/VaR thresholds
+- `/set_large_trade_limit` - Set large trade alerts
 
-1.  **Navigate back to the project root:**
-    ```bash
-    cd ..
-    ```
+### **Analytics**
+- `/price <symbol>` - Get current price
+- `/hedge_history` - Show recent hedge actions
+- `/chart` - Generate portfolio performance chart
+- `/export_data` - Export trading data
 
-2.  **Start the bot:**
-    ```bash
-    python main.py
-    ```
-    Your bot is now live! Open Telegram and start a chat with it.
+## 🎯 Supported Instruments
 
+### **Spot Trading**
+- BTC/USDT, ETH/USDT, and other major pairs
+- Real-time price monitoring
+- Position tracking
 
-## Running the Backtester
+### **Perpetual Futures**
+- BTC/USDT:USDT, ETH/USDT:USDT
+- Dynamic hedge ratio calculation
+- Cross-exchange liquidity
 
-The backtesting framework allows you to test strategies on historical data without risking capital.
+### **Options**
+- BTC and ETH options on Deribit
+- Multiple expiry dates
+- Advanced strategies:
+  - **Iron Condor** - Neutral strategy with defined risk
+  - **Straddle** - Volatility play
+  - **Covered Call** - Income generation
+  - **Protective Put** - Downside protection
 
-1.  Ensure you have downloaded historical data (see step 4.2 above).
-2.  Open the `run_backtest.py` file.
-3.  Modify the `strategy_config` dictionary to test different parameters (e.g., initial capital, delta threshold).
-4.  Run the script from the project root:
-    ```bash
-    python run_backtest.py
-    ```
-    The script will print a detailed performance report and display a P&L chart.
+## 🔒 Safety Features
+
+### **Risk Limits**
+- **Position Size Limits** - Maximum position size per asset
+- **Daily Loss Limits** - Maximum daily loss threshold
+- **Slippage Protection** - Maximum acceptable slippage
+- **Rate Limiting** - Exchange API protection
+
+### **Pre-trade Checks**
+- Portfolio risk validation
+- Margin requirement checks
+- Order size validation
+- Market condition assessment
+
+### **Error Handling**
+- Automatic retry on failed orders
+- Graceful degradation on exchange issues
+- Comprehensive error logging
+- Admin alerts for critical issues
+
+## 🧪 Testing Strategy
+
+### **1. Paper Trading**
+- Start with `BYBIT_TESTNET=true`
+- Test all strategies without real money
+- Validate risk management logic
+
+### **2. Small Position Testing**
+- Use minimal position sizes
+- Test with small amounts first
+- Gradually increase position sizes
+
+### **3. Strategy Validation**
+- Backtest historical performance
+- Validate risk calculations
+- Test edge cases and error scenarios
+
+## 📊 Example Usage
+
+### **Basic Monitoring**
+```
+/monitor BTC
+✅ Now monitoring BTC/USDT
+📊 Current price: $43,250
+📈 24h change: +2.5%
+```
+
+### **Options Hedging**
+```
+/hedge_options
+📅 Select expiry: 30DEC23, 26JAN24, 23FEB24
+🎯 Select strategy: Iron Condor, Straddle, Covered Call
+💰 Select strike: 40K, 42K, 44K, 46K
+📊 Confirm hedge: Buy 2 contracts @ $1,250
+```
+
+### **Risk Analysis**
+```
+/portfolio_risk
+📊 Portfolio Risk Metrics:
+💰 Total Value: $125,000
+📈 Delta: -$2,500 (Hedged)
+📉 Gamma: $150
+📊 Vega: $800
+⏰ Theta: -$50/day
+🎯 VaR (95%): $3,200
+```
+
+## 🚨 Important Notes
+
+### **Risk Disclaimer**
+- This bot involves real money trading
+- Cryptocurrency markets are highly volatile
+- Past performance doesn't guarantee future results
+- Always start with paper trading
+
+### **Security**
+- Never share your API keys
+- Use testnet for initial testing
+- Monitor bot activity regularly
+- Keep API keys secure
+
+### **Best Practices**
+- Start with small position sizes
+- Test thoroughly before live trading
+- Monitor bot performance daily
+- Have backup plans for technical issues
+
+## 🛠️ Development
+
+### **Architecture**
+- **Modular Design** - Separate modules for data, execution, risk
+- **Async/Await** - Non-blocking operations
+- **Database Integration** - PostgreSQL for data persistence
+- **Monitoring** - Prometheus metrics and Sentry error tracking
+
+### **Key Components**
+- `services/data_fetcher.py` - Multi-exchange data fetching
+- `services/execution_engine.py` - Order execution and routing
+- `core/risk_engine.py` - Risk calculations and ML models
+- `bot/handlers.py` - Telegram command handlers
+- `database.py` - Data persistence and audit trail
+
+## 📞 Support
+
+- **Documentation** - Check the code comments and docstrings
+- **Issues** - Report bugs on GitHub
+- **Telegram** - Message the bot for help
+- **Logs** - Check `bot_activity.log` for detailed information
+
+## 📄 License
+
+This project is for educational purposes. Use at your own risk.
+
+---
+
+**⚠️ Warning: Trading cryptocurrencies involves substantial risk. Only trade with money you can afford to lose.**

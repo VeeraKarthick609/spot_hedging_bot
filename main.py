@@ -11,9 +11,9 @@ from telegram import InputFile
 
 # Import all necessary components from our modules
 import config
-from bot.indian_handlers import (
+from bot.handlers import (
     # Core Commands
-    start_command, help_command, monitor_stock_command, monitor_index_command, stop_monitoring_command,
+    start_command, help_command, monitor_risk_command, stop_monitoring_command,
     
     # Automation & Safety
     auto_hedge_command, set_large_trade_limit_command, adjust_threshold_start,
@@ -24,24 +24,23 @@ from bot.indian_handlers import (
     stress_test_command, export_data_command,
     
     # Trading Commands
-    hedge_now_command, hedge_futures_command, hedge_options_command, price_command,
-    market_status_command,
+    hedge_options_command, price_command,
     
     # Callback Handlers (for buttons)
-    button_callback_handler, handle_export_callback, execute_futures_hedge,
+    button_callback_handler, handle_export_callback,
     
-    # Futures Conversation Flow
-    select_futures_expiry, select_quantity, confirm_hedge, cancel_conversation,
+    # Options Conversation Flow
+    select_expiry, select_strategy, select_strike, confirm_hedge, cancel_conversation,
     
     # Background Jobs
     risk_check_job, send_daily_summary,
     
     # Conversation States (constants)
-    SELECT_STOCK, SELECT_INDEX, SELECT_QUANTITY, CONFIRM_HEDGE, 
-    ADJUST_DELTA, ADJUST_VAR, SELECT_FUTURES_EXPIRY, SELECT_OPTIONS_STRATEGY
+    SELECT_EXPIRY, SELECT_STRATEGY, SELECT_STRIKE, CONFIRM_HEDGE, 
+    ADJUST_DELTA, ADJUST_VAR
 )
-from services.kite_data_fetcher import kite_data_fetcher
-from services.kite_execution_engine import kite_execution_engine
+from services.data_fetcher import data_fetcher_instance
+from services.execution_engine import execution_engine
 from services.monitoring import monitoring_service
 from database import db_manager
 from reporting import reporting_manager
@@ -72,8 +71,8 @@ structlog.configure(
 
 log = structlog.get_logger()
 
-class IndianHedgingBot:
-    """Main application class for the Indian market hedging bot."""
+class HedgingBot:
+    """Main application class for the hedging bot."""
     
     def __init__(self):
         self.application = None
@@ -83,7 +82,7 @@ class IndianHedgingBot:
         
     async def initialize(self):
         """Initialize all components."""
-        log.info("Initializing Indian Market Hedging Bot...")
+        log.info("Initializing Hedging Bot...")
         
         try:
             # Validate critical configuration
@@ -93,8 +92,8 @@ class IndianHedgingBot:
             log.info("Initializing database...")
             db_manager.create_tables()
             
-            # Initialize Kite execution engine
-            log.info("Initializing Kite execution engine...")
+            # Initialize execution engine
+            log.info("Initializing execution engine...")
             # Execution engine is initialized in its module
             
             # Initialize monitoring service
@@ -114,10 +113,10 @@ class IndianHedgingBot:
             # Start monitoring background task
             await self._start_monitoring()
             
-            log.info("Indian Market Hedging Bot initialized successfully")
+            log.info("Hedging Bot initialized successfully")
             
         except Exception as e:
-            log.error("Failed to initialize Indian Market Hedging Bot", error=str(e))
+            log.error("Failed to initialize Hedging Bot", error=str(e))
             await monitoring_service.create_alert(
                 monitoring_service.AlertLevel.CRITICAL,
                 "Bot Initialization Failed",
@@ -140,15 +139,12 @@ class IndianHedgingBot:
         except Exception as e:
             raise ValueError(f"Database connection failed: {e}")
         
-        # Check Kite API keys for Indian markets
-        if config.settings.enable_indian_markets:
-            if not config.settings.kite.api_key or not config.settings.kite.api_secret:
-                raise ValueError("Kite API credentials are required for Indian markets")
+        # Check exchange API keys for real trading
+        if config.settings.enable_real_trading:
+            if not config.settings.exchange.bybit_api_key or not config.settings.exchange.bybit_secret:
+                raise ValueError("Bybit API credentials are required for real trading")
             
-            if not config.settings.kite.access_token:
-                log.warning("No Kite access token provided. Authentication will be required.")
-            
-            log.info("Kite API configuration validated")
+            log.info("Exchange API configuration validated")
         
         # Validate trading settings
         if config.settings.trading.max_position_size_usd <= 0:
@@ -159,14 +155,6 @@ class IndianHedgingBot:
         
         if config.settings.trading.min_order_size_usd <= 0:
             raise ValueError("MIN_ORDER_SIZE_USD must be positive")
-        
-        # Validate Indian market settings
-        if config.settings.enable_indian_markets:
-            if config.settings.indian_market.max_position_size_pct <= 0:
-                raise ValueError("MAX_POSITION_SIZE_PCT must be positive")
-            
-            if config.settings.indian_market.max_fno_value <= 0:
-                raise ValueError("MAX_FNO_VALUE must be positive")
         
         log.info("Configuration validation completed successfully")
     
@@ -184,12 +172,13 @@ class IndianHedgingBot:
             conversation_timeout=300
         )
         
-        # --- Conversation Handler for Futures Hedging ---
-        futures_conv_handler = ConversationHandler(
-            entry_points=[CommandHandler("hedge_futures", hedge_futures_command)],
+        # --- Conversation Handler for Options Hedging ---
+        options_conv_handler = ConversationHandler(
+            entry_points=[CommandHandler("hedge_options", hedge_options_command)],
             states={
-                SELECT_FUTURES_EXPIRY: [CallbackQueryHandler(select_futures_expiry, pattern="^futures_|^expiry_|^cancel$")],
-                SELECT_QUANTITY: [CallbackQueryHandler(select_quantity, pattern="^expiry_|^cancel$")],
+                SELECT_EXPIRY: [CallbackQueryHandler(select_expiry, pattern="^expiry_|^cancel$")],
+                SELECT_STRATEGY: [CallbackQueryHandler(select_strategy, pattern="^strategy_|^cancel$")],
+                SELECT_STRIKE: [CallbackQueryHandler(select_strike, pattern="^strike_|^cancel$")],
                 CONFIRM_HEDGE: [MessageHandler(filters.TEXT & ~filters.COMMAND, confirm_hedge)],
             },
             fallbacks=[CallbackQueryHandler(cancel_conversation, pattern="^cancel$")],
@@ -198,14 +187,13 @@ class IndianHedgingBot:
 
         # Register conversation handlers first to ensure they have priority
         self.application.add_handler(adjust_conv_handler)
-        self.application.add_handler(futures_conv_handler)
+        self.application.add_handler(options_conv_handler)
 
         # --- Register ALL Standard Command Handlers ---
         command_handlers = {
             "start": start_command, 
             "help": help_command, 
-            "monitor_stock": monitor_stock_command,
-            "monitor_index": monitor_index_command,
+            "monitor_risk": monitor_risk_command,
             "stop_monitoring": stop_monitoring_command, 
             "auto_hedge": auto_hedge_command,
             "set_large_trade_limit": set_large_trade_limit_command, 
@@ -216,9 +204,8 @@ class IndianHedgingBot:
             "stress_test": stress_test_command, 
             "export_data": export_data_command, 
             "price": price_command,
-            "hedge_now": hedge_now_command,
             "hedge_options": hedge_options_command,
-            "market_status": market_status_command
+            "ml_mode": ml_mode_command
         }
         for command, handler in command_handlers.items():
             self.application.add_handler(CommandHandler(command, handler))
@@ -232,8 +219,8 @@ class IndianHedgingBot:
         # Risk check job - every 60 seconds
         job_queue.run_repeating(risk_check_job, interval=60, first=10)
         
-        # Daily summary job - at 8 AM IST (2:30 AM UTC)
-        job_queue.run_daily(send_daily_summary, time=time(hour=2, minute=30))
+        # Daily summary job - at 8 AM UTC
+        job_queue.run_daily(send_daily_summary, time=time(hour=8, minute=0))
         
         log.info("Background jobs (risk check, daily summary) have been scheduled.")
     
@@ -259,7 +246,7 @@ class IndianHedgingBot:
     
     async def run(self):
         """Run the bot."""
-        log.info("Starting Indian Market Hedging Bot...")
+        log.info("Starting Hedging Bot...")
         
         try:
             # Start the bot
@@ -280,7 +267,7 @@ class IndianHedgingBot:
     
     async def shutdown(self):
         """Graceful shutdown of the bot."""
-        log.info("Shutting down Indian Market Hedging Bot...")
+        log.info("Shutting down Hedging Bot...")
         
         try:
             # Stop the bot
@@ -296,13 +283,13 @@ class IndianHedgingBot:
                 except asyncio.CancelledError:
                     pass
             
-            # Close Kite data fetcher connections
-            await kite_data_fetcher.close_connections()
+            # Close data fetcher connections
+            await data_fetcher_instance.close_connections()
             
-            # Close Kite execution engine connections
-            await kite_execution_engine.close_connections()
+            # Close execution engine connections
+            await execution_engine.close_connections()
             
-            log.info("Indian Market Hedging Bot shutdown complete.")
+            log.info("Hedging Bot shutdown complete.")
             
         except Exception as e:
             log.error("Error during shutdown", error=str(e))
@@ -318,7 +305,7 @@ async def main():
     signal.signal(signal.SIGINT, signal_handler)
     signal.signal(signal.SIGTERM, signal_handler)
     
-    bot = IndianHedgingBot()
+    bot = HedgingBot()
     
     try:
         # Initialize the bot

@@ -5,31 +5,21 @@ TELEGRAM_TOKEN=your_telegram_bot_token_here
 ENVIRONMENT=development
 DEBUG=false
 ENABLE_REAL_TRADING=false
-ENABLE_ML_PREDICTIONS=false
-ENABLE_INDIAN_MARKETS=true
+ENABLE_ML_PREDICTIONS=true
 
-# Kite/Zerodha API Configuration
-KITE_API_KEY=your_kite_api_key_here
-KITE_API_SECRET=your_kite_api_secret_here
-KITE_ACCESS_TOKEN=your_kite_access_token_here
-KITE_USER_ID=your_kite_user_id_here
-KITE_PASSWORD=your_kite_password_here
-KITE_PIN=your_kite_pin_here
-KITE_PAPER_TRADING=true
+# Exchange API Configuration
+BYBIT_API_KEY=your_bybit_api_key_here
+BYBIT_SECRET=your_bybit_secret_here
+BYBIT_TESTNET=true
 
-# Indian Market Settings
-MARKET_TYPE=equity
-DEFAULT_INDEX=NIFTY 50
-TRADING_HOURS_START=09:15
-TRADING_HOURS_END=15:30
-TIMEZONE=Asia/Kolkata
+DERIBIT_API_KEY=your_deribit_api_key_here
+DERIBIT_SECRET=your_deribit_secret_here
+DERIBIT_TESTNET=true
 
-# SEBI Compliance Settings
-MAX_POSITION_SIZE_PCT=5.0
-CIRCUIT_LIMIT_PCT=20.0
-MARGIN_REQUIREMENT_PCT=15.0
-MAX_FNO_POSITIONS=10
-MAX_FNO_VALUE=1000000.0
+OKX_API_KEY=your_okx_api_key_here
+OKX_SECRET=your_okx_secret_here
+OKX_PASSPHRASE=your_okx_passphrase_here
+OKX_TESTNET=true
 
 # Trading Settings
 MAX_POSITION_SIZE_USD=100000.0
@@ -67,15 +57,3 @@ AWS_ACCESS_KEY_ID=your_aws_access_key_here
 AWS_SECRET_ACCESS_KEY=your_aws_secret_key_here
 AWS_S3_BUCKET=your_s3_bucket_here
 AWS_CLOUDWATCH_LOG_GROUP=your_log_group_here
-
-# Legacy Crypto Exchange Settings (Disabled for Indian markets)
-BYBIT_API_KEY=
-BYBIT_SECRET=
-BYBIT_TESTNET=true
-DERIBIT_API_KEY=
-DERIBIT_SECRET=
-DERIBIT_TESTNET=true
-OKX_API_KEY=
-OKX_SECRET=
-OKX_PASSPHRASE=
-OKX_TESTNET=true

@@ -5,7 +5,6 @@ python-dotenv==1.0.0
 # Trading & Exchange APIs
 ccxt==4.1.61
 aiohttp==3.8.6
-kiteconnect==5.0.0
 
 # Data Science & ML
 numpy==1.26.1
@@ -82,7 +81,3 @@ cachetools==5.3.2
 # Financial Libraries
 yfinance==0.2.18
 ta==0.10.2
-
-# Indian Market Specific
-nsepy==0.8
-yfinance==0.2.18

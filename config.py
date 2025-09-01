@@ -1,6 +1,6 @@
 import os
 from typing import Optional, Dict, Any
-from pydantic import BaseSettings, Field, validator
+from pydantic import Field, validator
 from pydantic_settings import BaseSettings
 import logging
 
@@ -38,16 +38,6 @@ class AWSSettings(BaseSettings):
     s3_bucket: Optional[str] = Field(default=None, env="AWS_S3_BUCKET")
     cloudwatch_log_group: Optional[str] = Field(default=None, env="AWS_CLOUDWATCH_LOG_GROUP")
 
-class KiteSettings(BaseSettings):
-    """Kite/Zerodha API configuration settings."""
-    api_key: str = Field(..., env="KITE_API_KEY")
-    api_secret: str = Field(..., env="KITE_API_SECRET")
-    access_token: Optional[str] = Field(default=None, env="KITE_ACCESS_TOKEN")
-    user_id: Optional[str] = Field(default=None, env="KITE_USER_ID")
-    password: Optional[str] = Field(default=None, env="KITE_PASSWORD")
-    pin: Optional[str] = Field(default=None, env="KITE_PIN")
-    is_paper_trading: bool = Field(default=True, env="KITE_PAPER_TRADING")
-
 class ExchangeSettings(BaseSettings):
     """Exchange API configuration settings."""
     bybit_api_key: Optional[str] = Field(default=None, env="BYBIT_API_KEY")
@@ -62,30 +52,6 @@ class ExchangeSettings(BaseSettings):
     okx_secret: Optional[str] = Field(default=None, env="OKX_SECRET")
     okx_passphrase: Optional[str] = Field(default=None, env="OKX_PASSPHRASE")
     okx_testnet: bool = Field(default=False, env="OKX_TESTNET")
-
-class IndianMarketSettings(BaseSettings):
-    """Indian market specific settings."""
-    market_type: str = Field(default="equity", env="MARKET_TYPE")  # equity, fno, currency
-    default_index: str = Field(default="NIFTY 50", env="DEFAULT_INDEX")
-    trading_hours_start: str = Field(default="09:15", env="TRADING_HOURS_START")
-    trading_hours_end: str = Field(default="15:30", env="TRADING_HOURS_END")
-    timezone: str = Field(default="Asia/Kolkata", env="TIMEZONE")
-    
-    # SEBI Compliance
-    max_position_size_pct: float = Field(default=5.0, env="MAX_POSITION_SIZE_PCT")  # Max 5% of portfolio
-    circuit_limit_pct: float = Field(default=20.0, env="CIRCUIT_LIMIT_PCT")  # 20% circuit limit
-    margin_requirement_pct: float = Field(default=15.0, env="MARGIN_REQUIREMENT_PCT")  # 15% margin
-    
-    # F&O Specific
-    max_fno_positions: int = Field(default=10, env="MAX_FNO_POSITIONS")
-    max_fno_value: float = Field(default=1000000.0, env="MAX_FNO_VALUE")  # 10L limit
-    
-    @validator('market_type')
-    def validate_market_type(cls, v):
-        valid_types = ['equity', 'fno', 'currency']
-        if v not in valid_types:
-            raise ValueError(f'Market type must be one of {valid_types}')
-        return v
 
 class TradingSettings(BaseSettings):
     """Trading configuration settings."""
@@ -129,18 +95,15 @@ class Settings(BaseSettings):
     database: DatabaseSettings = DatabaseSettings()
     redis: RedisSettings = RedisSettings()
     aws: AWSSettings = AWSSettings()
-    kite: KiteSettings = KiteSettings()
     exchange: ExchangeSettings = ExchangeSettings()
-    indian_market: IndianMarketSettings = IndianMarketSettings()
     trading: TradingSettings = TradingSettings()
     monitoring: MonitoringSettings = MonitoringSettings()
     
     # Feature flags
     enable_real_trading: bool = Field(default=False, env="ENABLE_REAL_TRADING")
-    enable_ml_predictions: bool = Field(default=False, env="ENABLE_ML_PREDICTIONS")  # Disabled for Indian markets
+    enable_ml_predictions: bool = Field(default=True, env="ENABLE_ML_PREDICTIONS")
     enable_backtesting: bool = Field(default=True, env="ENABLE_BACKTESTING")
     enable_risk_limits: bool = Field(default=True, env="ENABLE_RISK_LIMITS")
-    enable_indian_markets: bool = Field(default=True, env="ENABLE_INDIAN_MARKETS")
     
     class Config:
         env_file = ".env"
@@ -164,14 +127,6 @@ logging.basicConfig(
 logging.getLogger("httpx").setLevel(logging.WARNING)
 logging.getLogger("urllib3").setLevel(logging.WARNING)
 logging.getLogger("ccxt").setLevel(logging.WARNING)
-
-# Validate critical settings for Indian markets
-if settings.enable_indian_markets:
-    if not settings.kite.api_key or not settings.kite.api_secret:
-        raise ValueError("Kite API credentials are required for Indian markets")
-    
-    if settings.enable_ml_predictions:
-        logging.warning("ML predictions are enabled but not recommended for Indian markets. Consider disabling.")
 
 # Validate critical settings
 if settings.enable_real_trading:
