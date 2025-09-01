@@ -15,6 +15,7 @@ from database import db_manager
 from utils.pdf_generator import create_report_pdf
 import pandas as pd
 from reporting import reporting_manager
+from config import settings
 
 log = logging.getLogger(__name__)
 
@@ -653,40 +654,75 @@ async def risk_check_job(context: ContextTypes.DEFAULT_TYPE) -> None:
             log.warning(f"No holdings found for configured user {chat_id}. Skipping.")
             continue
 
-        # --- 2. Calculate NET portfolio delta ---
+        # --- 2. Calculate NET portfolio delta with proper hedge accounting ---
         net_portfolio_delta_usd = 0.0
+        total_portfolio_value_usd = 0.0
         try:
             for holding in holdings:
                 if holding['asset_type'] == 'spot':
-                    net_portfolio_delta_usd += holding['quantity'] * btc_spot_price
+                    position_value = holding['quantity'] * btc_spot_price
+                    net_portfolio_delta_usd += position_value
+                    total_portfolio_value_usd += position_value
                 
                 elif holding['asset_type'] == 'perp':
-                    net_portfolio_delta_usd += holding['quantity'] * btc_perp_price
+                    # Short perp positions create NEGATIVE delta (hedge)
+                    position_value = holding['quantity'] * btc_perp_price
+                    net_portfolio_delta_usd -= position_value  # Short = negative delta
+                    total_portfolio_value_usd += abs(position_value)
                 
                 elif holding['asset_type'] == 'option':
                     option_ticker = await data_fetcher_instance.fetch_option_ticker(holding['symbol'])
                     if option_ticker:
                         greeks = await risk_engine_instance.calculate_option_greeks(btc_spot_price, option_ticker, use_ml_vol=False)
                         if greeks:
-                            net_portfolio_delta_usd += holding['quantity'] * greeks['delta'] * btc_spot_price
+                            option_delta = holding['quantity'] * greeks['delta'] * btc_spot_price
+                            net_portfolio_delta_usd += option_delta
+                            # Estimate option value for portfolio calculation
+                            option_value = abs(holding['quantity'] * greeks.get('price', 0) * btc_spot_price)
+                            total_portfolio_value_usd += option_value
         except Exception as e:
             log.error(f"Error calculating net delta for user {chat_id}: {e}")
             continue # Skip to the next user
 
-        log.info(f"User {chat_id}: Calculated Net Portfolio Delta = ${net_portfolio_delta_usd:,.2f}")
+        log.info(f"User {chat_id}: Calculated Net Portfolio Delta = ${net_portfolio_delta_usd:,.2f}, Total Portfolio Value = ${total_portfolio_value_usd:,.2f}")
 
-        # --- 3. Check if the NET delta exceeds the user's threshold ---
+        # --- 3. Risk validation and position sizing checks ---
+        # Check if delta exposure is reasonable relative to portfolio size
+        if total_portfolio_value_usd > 0:
+            delta_exposure_pct = abs(net_portfolio_delta_usd) / total_portfolio_value_usd
+            if delta_exposure_pct > 0.5:  # More than 50% delta exposure is risky
+                log.warning(f"User {chat_id}: High delta exposure {delta_exposure_pct:.1%} of portfolio value")
+                await context.bot.send_message(chat_id, 
+                    f"⚠️ **High Risk Warning**\n\n"
+                    f"Your delta exposure ({delta_exposure_pct:.1%} of portfolio) is very high. "
+                    f"Consider reducing position size or increasing hedge coverage.")
+        
+        # Check if the NET delta exceeds the user's threshold
         if abs(net_portfolio_delta_usd) > config['delta_threshold']:
             log.info(f"NET DELTA THRESHOLD BREACHED for {chat_id}. Required hedge.")
             
             # --- 4. Calculate the required hedge for the REMAINING delta ---
-            beta = 1.0  # Assuming 1:1 hedge ratio for BTC spot/perp
-            hedge_details = risk_engine_instance.calculate_perp_hedge(
-                spot_position_usd=net_portfolio_delta_usd,
-                perp_price=btc_perp_price,
-                beta=beta
-            )
-            hedge_contracts_to_trade = hedge_details['required_hedge_contracts']
+            # Get dynamic beta from risk engine
+            beta = await risk_engine_instance.calculate_beta('BTC/USDT', 'BTC/USDT:USDT', 'bybit')
+            if beta is None:
+                beta = 1.0  # Fallback to 1:1 hedge ratio
+            
+            # Calculate hedge size (if net delta is positive, we need to short perps)
+            hedge_contracts_to_trade = net_portfolio_delta_usd / (btc_perp_price * beta)
+            
+            # Validate hedge size
+            hedge_value_usd = abs(hedge_contracts_to_trade * btc_perp_price)
+            if hedge_value_usd < settings.trading.min_order_size_usd:
+                log.info(f"Hedge value ${hedge_value_usd:.2f} below minimum order size. Skipping.")
+                continue
+            if hedge_value_usd > settings.trading.max_position_size_usd:
+                log.warning(f"Hedge value ${hedge_value_usd:.2f} exceeds maximum position size. Sending alert.")
+                await context.bot.send_message(chat_id, 
+                    f"🚨 **Large Hedge Required**\n\n"
+                    f"Required hedge: ${hedge_value_usd:,.2f}\n"
+                    f"Maximum allowed: ${settings.trading.max_position_size_usd:,.2f}\n\n"
+                    f"Please manually review your position sizing.")
+                continue
 
             # --- 5. Execute or Alert based on user's auto_hedge setting ---
             if config['auto_hedge_enabled']:
@@ -700,7 +736,44 @@ async def risk_check_job(context: ContextTypes.DEFAULT_TYPE) -> None:
                     # Fall through to send the manual confirmation alert below
                 else:
                     await context.bot.send_message(chat_id, "🚨 **Auto-Hedge Triggered!** Executing trade...")
-                    await execute_hedge_logic(context, chat_id, hedge_contracts_to_trade, config['asset'])
+                    
+                    # Execute real hedge using execution engine
+                    try:
+                        from services.execution_engine import execution_engine, OrderRequest, OrderType
+                        
+                        # Create order request
+                        order_request = OrderRequest(
+                            symbol=config['perp_symbol'],
+                            side='sell' if hedge_contracts_to_trade > 0 else 'buy',
+                            order_type=OrderType.MARKET,
+                            quantity=abs(hedge_contracts_to_trade),
+                            reduce_only=False
+                        )
+                        
+                        # Execute the order
+                        result = await execution_engine.execute_order(order_request, chat_id)
+                        
+                        if result.success:
+                            await context.bot.send_message(chat_id, 
+                                f"✅ **Hedge Executed Successfully**\n\n"
+                                f"**Action:** {'Short' if hedge_contracts_to_trade > 0 else 'Long'} {abs(hedge_contracts_to_trade):.4f} {config['perp_symbol']}\n"
+                                f"**Fill Price:** ${result.avg_fill_price:,.2f}\n"
+                                f"**Total Cost:** ${result.total_cost:,.2f}\n"
+                                f"**Fees:** ${result.fees:,.2f}\n"
+                                f"**Venue:** {result.venue.upper()}")
+                        else:
+                            await context.bot.send_message(chat_id, 
+                                f"❌ **Hedge Execution Failed**\n\n"
+                                f"**Error:** {result.error_message}\n\n"
+                                f"Please check your account balance and try again manually.")
+                            
+                    except Exception as e:
+                        log.error(f"Error executing hedge for user {chat_id}: {e}")
+                        await context.bot.send_message(chat_id, 
+                            f"❌ **Hedge Execution Error**\n\n"
+                            f"An error occurred: {str(e)}\n\n"
+                            f"Please try again manually or contact support.")
+                    
                     continue # Move to the next user
             
             # --- Send Manual Alert if auto_hedge is OFF or if a large trade was detected ---

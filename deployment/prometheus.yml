@@ -1,0 +1,28 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files:
+  # - "first_rules.yml"
+  # - "second_rules.yml"
+
+scrape_configs:
+  # Prometheus itself
+  - job_name: 'prometheus'
+    static_configs:
+      - targets: ['localhost:9090']
+
+  # Hedging Bot metrics
+  - job_name: 'hedging_bot'
+    static_configs:
+      - targets: ['bot:9090']
+    scrape_interval: 30s
+    metrics_path: '/metrics'
+
+  # Hedging Bot health checks
+  - job_name: 'hedging_bot_health'
+    static_configs:
+      - targets: ['bot:8000']
+    scrape_interval: 60s
+    metrics_path: '/health'
+    honor_labels: true
